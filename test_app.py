@@ -160,3 +160,103 @@ def test_monitor_batch_invalid_url():
     )
 
     assert response.status_code == 422
+
+
+def test_monitor_history_endpoint(monkeypatch):
+
+    def fake_get_monitoring_history(url, limit):
+        return [
+            {
+                "status_code": 200,
+                "latency_ms": 100.0,
+                "latency_status": "Normal",
+                "success": 1,
+                "error": None
+            },
+            {
+                "status_code": 200,
+                "latency_ms": 150.0,
+                "latency_status": "Normal",
+                "success": 1,
+                "error": None
+            }
+        ]
+
+    monkeypatch.setattr(
+        "app.get_monitoring_history",
+        fake_get_monitoring_history
+    )
+
+    response = client.get(
+        "/monitor/history",
+        params={"url": "https://example.com"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["url"] == "https://example.com"
+    assert response.json()["total_records"] == 2
+    assert len(response.json()["history"]) == 2
+
+def test_monitor_history_limit(monkeypatch):
+
+    received_limit = None
+
+    def fake_get_monitoring_history(url, limit):
+        nonlocal received_limit
+        received_limit = limit
+
+        return []
+
+    monkeypatch.setattr(
+        "app.get_monitoring_history",
+        fake_get_monitoring_history
+    )
+
+    response = client.get(
+        "/monitor/history",
+        params={
+            "url": "https://example.com",
+            "limit": 2
+        }
+    )
+
+    assert response.status_code == 200
+    assert received_limit == 2
+
+def test_monitor_history_invalid_limit():
+    response = client.get(
+        "/monitor/history",
+        params={
+            "url": "https://example.com",
+            "limit": 101
+        }
+    )
+
+    assert response.status_code == 422
+
+def test_monitor_history_default_limit(monkeypatch):
+
+    received_limit = None
+
+    def fake_get_monitoring_history(url, limit):
+        nonlocal received_limit
+        received_limit = limit
+        return []
+
+    monkeypatch.setattr(
+        "app.get_monitoring_history",
+        fake_get_monitoring_history
+    )
+
+    response = client.get(
+        "/monitor/history",
+        params={"url": "https://example.com"}
+    )
+
+    assert response.status_code == 200
+    assert received_limit == 10
+
+def test_monitor_history_missing_url():
+    response = client.get("/monitor/history")
+
+    assert response.status_code == 422

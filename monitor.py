@@ -4,33 +4,34 @@ import httpx
 import math
 
 LATENCY_THRESHOLD_MS = 1500
+TIMEOUT_SECONDS = 5.0
 
-def get_latency_status(latency_ms):
+def get_latency_status(latency_ms, threshold_ms=LATENCY_THRESHOLD_MS):
 
-    if latency_ms > LATENCY_THRESHOLD_MS:
+    if latency_ms > threshold_ms:
         return "Slow"
     else:
         return "Normal"
 
 
-def check_endpoint(url):
+def check_endpoint(url, threshold_ms=LATENCY_THRESHOLD_MS):
 
     if not url:
         raise ValueError("URL cannot be empty")
 
     start_time = time.perf_counter()
 
-   
-
     try:
-        response = httpx.get(url, timeout=5.0)
+        # follow_redirects: without it, a healthy site that answers with a
+        # 301/302 (http -> https, for example) would be counted as a failure.
+        response = httpx.get(url, timeout=TIMEOUT_SECONDS, follow_redirects=True)
         latency_ms = (time.perf_counter() - start_time) * 1000
 
         return {
-           "url": url,
+            "url": url,
             "status_code": response.status_code,
             "latency_ms": round(latency_ms, 2),
-            "latency_status": get_latency_status(latency_ms),
+            "latency_status": get_latency_status(latency_ms, threshold_ms),
             "success": response.is_success,
             "error": None,
         }
@@ -42,7 +43,7 @@ def check_endpoint(url):
             "url": url,
             "status_code": None,
             "latency_ms": round(latency_ms, 2),
-            "latency_status": get_latency_status(latency_ms),
+            "latency_status": get_latency_status(latency_ms, threshold_ms),
             "success": False,
             "error": "Timeout",
         }
@@ -54,10 +55,9 @@ def check_endpoint(url):
             "url": url,
             "status_code": None,
             "latency_ms": round(latency_ms, 2),
-            "latency_status": get_latency_status(latency_ms),
+            "latency_status": get_latency_status(latency_ms, threshold_ms),
             "success": False,
             "error": type(error).__name__,
-          
         }
 
 

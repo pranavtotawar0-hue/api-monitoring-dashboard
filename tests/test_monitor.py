@@ -7,7 +7,7 @@ from monitor import check_endpoint, generate_summary, get_latency_status
 
 
 def test_successful_response(monkeypatch):
-    def fake_get(url, timeout):
+    def fake_get(url, **kwargs):
         return SimpleNamespace(
             status_code=200,
             is_success=True,
@@ -24,7 +24,7 @@ def test_successful_response(monkeypatch):
 
 
 def test_server_error(monkeypatch):
-    def fake_get(url, timeout):
+    def fake_get(url, **kwargs):
         return SimpleNamespace(
             status_code=500,
             is_success=False,
@@ -45,7 +45,7 @@ def test_empty_url():
 
 
 def test_timeout(monkeypatch):
-    def fake_get(url, timeout):
+    def fake_get(url, **kwargs):
         raise httpx.TimeoutException("Request timed out")
 
     monkeypatch.setattr(httpx, "get", fake_get)
@@ -58,7 +58,7 @@ def test_timeout(monkeypatch):
     assert result["latency_status"] in ["Normal", "Slow"]
 
 def test_connection_error(monkeypatch):
-    def fake_get(url, timeout):
+    def fake_get(url, **kwargs):
         raise httpx.ConnectError("Connection failed")
 
     monkeypatch.setattr(httpx, "get", fake_get)
@@ -152,3 +152,21 @@ def test_p95_with_unsorted_latencies():
     summary = generate_summary(results)
 
     assert summary["p95_latency_ms"] == 300
+
+
+def test_custom_threshold():
+    assert get_latency_status(300, threshold_ms=200) == "Slow"
+
+
+def test_redirects_are_followed(monkeypatch):
+    received = {}
+
+    def fake_get(url, **kwargs):
+        received.update(kwargs)
+        return SimpleNamespace(status_code=200, is_success=True)
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+    check_endpoint("https://example.com")
+
+    assert received["follow_redirects"] is True
+    assert received["timeout"] == 5.0
